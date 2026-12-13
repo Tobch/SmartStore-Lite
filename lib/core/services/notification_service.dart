@@ -7,7 +7,7 @@ class NotificationService {
     // CHANGED from '@mipmap/ic_launcher' to '@mipmap/launcher_icon'
     const androidSettings = AndroidInitializationSettings('@mipmap/launcher_icon');
     const initSettings = InitializationSettings(android: androidSettings);
-    await _notifications.initialize(initSettings);
+    await _notifications.initialize(settings: initSettings);
   }
 
   static Future<void> showNotification({
@@ -22,7 +22,12 @@ class NotificationService {
       priority: Priority.high,
     );
     const details = NotificationDetails(android: androidDetails);
-    await _notifications.show(id, title, body, details);
+    await _notifications.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: details,
+    );
   }
 }
 

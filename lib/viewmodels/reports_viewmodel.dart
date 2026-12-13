@@ -124,7 +124,7 @@ class ReportsViewModel extends ChangeNotifier {
         ]);
       }
 
-      String csvData = const ListToCsvConverter().convert(rows);
+      String csvData = csv.encode(rows);
 
       Directory directory;
       if (Platform.isAndroid) {
