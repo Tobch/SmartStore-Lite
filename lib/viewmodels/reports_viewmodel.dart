@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:csv/csv.dart';
 import '../core/database/db_helper.dart';
+import '../data/repositories/movement_repository.dart';
 
 class ReportsViewModel extends ChangeNotifier {
   final DBHelper _dbHelper = DBHelper.instance;
+  final MovementRepository _movementRepo = MovementRepository();
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -31,28 +33,19 @@ class ReportsViewModel extends ChangeNotifier {
     try {
       final db = await _dbHelper.database;
 
-      // 1. Calculate stock value per category from ledger
-      final valueQuery = await db.rawQuery('''
-        SELECT p.category, 
-          SUM(
-            p.price * (
-              COALESCE((SELECT SUM(quantity) FROM stock_movements WHERE product_id = p.id AND (movement_type = 'IN' OR (movement_type = 'ADJUSTMENT' AND to_location_id IS NOT NULL))), 0) - 
-              COALESCE((SELECT SUM(quantity) FROM stock_movements WHERE product_id = p.id AND (movement_type = 'OUT' OR (movement_type = 'ADJUSTMENT' AND from_location_id IS NOT NULL))), 0)
-            )
-          ) as total_value
-        FROM products p
-        GROUP BY p.category
-      ''');
+      // 1. Stock value per category, using the same ledger totals as the dashboard
+      final products =
+          await db.query('products', columns: ['id', 'category', 'price']);
+      final stock = await _movementRepo.stockByProduct();
 
       _categoryStockValue = {};
-      for (var row in valueQuery) {
-        if (row['total_value'] != null) {
-          double val = (row['total_value'] as num).toDouble();
-          if (val > 0) {
-            _categoryStockValue[row['category'] as String] = val;
-          }
-        }
+      for (final p in products) {
+        final value = (stock[p['id']] ?? 0) * (p['price'] as num).toDouble();
+        final category = p['category'] as String;
+        _categoryStockValue[category] =
+            (_categoryStockValue[category] ?? 0) + value;
       }
+      _categoryStockValue.removeWhere((_, value) => value <= 0);
 
       // 2. Fastest moving products based on OUT movements
       _fastestMoving = await db.rawQuery('''

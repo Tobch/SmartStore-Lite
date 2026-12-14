@@ -24,7 +24,7 @@ class DBHelper {
       return await openDatabase(
         path,
         password: _dbPassword,
-        version: 3,
+        version: 4,
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
         onConfigure: (db) async {
@@ -54,6 +54,27 @@ class DBHelper {
       if (!hasSyncStatus) {
         await db.execute('ALTER TABLE products ADD COLUMN sync_status TEXT CHECK(sync_status IN (\'PENDING\', \'SYNCED\', \'CONFLICT\')) DEFAULT \'PENDING\'');
       }
+    }
+
+    if (oldVersion < 4) {
+      await _createIndexes(db);
+    }
+  }
+
+  /// Indexes for the ledger sums, history screens and the sync queue.
+  Future<void> _createIndexes(Database db) async {
+    const statements = [
+      'CREATE INDEX IF NOT EXISTS idx_movements_product ON stock_movements(product_id)',
+      'CREATE INDEX IF NOT EXISTS idx_movements_from_location ON stock_movements(from_location_id)',
+      'CREATE INDEX IF NOT EXISTS idx_movements_to_location ON stock_movements(to_location_id)',
+      'CREATE INDEX IF NOT EXISTS idx_movements_timestamp ON stock_movements(timestamp)',
+      'CREATE INDEX IF NOT EXISTS idx_movements_product_time ON stock_movements(product_id, timestamp)',
+      'CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)',
+      'CREATE INDEX IF NOT EXISTS idx_pending_created ON pending_changes(created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_pending_record ON pending_changes(table_name, record_id)',
+    ];
+    for (final sql in statements) {
+      await db.execute(sql);
     }
   }
 
@@ -130,5 +151,7 @@ class DBHelper {
         cached_at TEXT NOT NULL
       )
     ''');
+
+    await _createIndexes(db);
   }
 }
