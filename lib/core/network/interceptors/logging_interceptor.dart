@@ -2,16 +2,27 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../app_config.dart';
 
+/// Logs requests, responses and errors. Only added to the client in dev builds.
 class CustomLoggingInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (AppConfig.isDev) debugPrint('REQUEST[${options.method}] => PATH: ${options.path}');
-    super.onRequest(options, handler);
+    debugPrint('REQUEST[${options.method}] => ${options.uri}');
+    handler.next(options);
   }
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    if (AppConfig.isDev) debugPrint('RESPONSE[${response.statusCode}] => PATH: ${response.requestOptions.path}');
-    super.onResponse(response, handler);
+    debugPrint(
+        'RESPONSE[${response.statusCode}] <= ${response.requestOptions.uri}');
+    handler.next(response);
   }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    debugPrint(
+        'ERROR[${err.response?.statusCode ?? err.type.name}] <= ${err.requestOptions.uri}');
+    handler.next(err);
+  }
+
+  static bool get enabled => AppConfig.isDev;
 }

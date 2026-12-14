@@ -1,31 +1,60 @@
 import 'package:dio/dio.dart';
+import '../app_exceptions.dart';
 
-class ProductNotFoundException implements Exception {
-  final String message;
-  ProductNotFoundException(this.message);
-  @override
-  String toString() => message;
-}
+export '../app_exceptions.dart';
 
+/// Converts Dio errors and Open Food Facts' own "status: 0" responses
+/// into [AppException] subclasses with user-friendly messages.
 class ErrorMappingInterceptor extends Interceptor {
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
-    if (response.data != null && response.data['status'] == 0) {
-      // This Open Food Facts returns status: 0 if the barcode isn't in their database
+    final data = response.data;
+    if (data is Map && data['status'] == 0) {
       handler.reject(DioException(
         requestOptions: response.requestOptions,
-        error: ProductNotFoundException('Product not found in Open Food Facts. You can enter details manually.'),
+        response: response,
+        type: DioExceptionType.badResponse,
+        error: const ProductNotFoundException(),
       ));
       return;
     }
-    super.onResponse(response, handler);
+    handler.next(response);
   }
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
-    if (err.response?.statusCode == 404) {
-      err = err.copyWith(error: ProductNotFoundException('Product barcode not found.'));
+    if (err.error is AppException) {
+      handler.next(err);
+      return;
     }
-    super.onError(err, handler);
+    handler.next(err.copyWith(error: mapDioException(err)));
+  }
+
+  static AppException mapDioException(DioException err) {
+    switch (err.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return const RequestTimeoutException();
+      case DioExceptionType.connectionError:
+        return const NetworkUnavailableException();
+      case DioExceptionType.badResponse:
+        final status = err.response?.statusCode ?? 0;
+        if (status == 404) return const ProductNotFoundException();
+        if (status >= 500) {
+          return ServerException(
+            'The product service is having problems (error $status). Please try again later.',
+            status,
+          );
+        }
+        return const BadRequestException();
+      case DioExceptionType.cancel:
+        return const UnknownApiException('The request was cancelled.');
+      default:
+        if (err.message?.contains('SocketException') ?? false) {
+          return const NetworkUnavailableException();
+        }
+        return const UnknownApiException();
+    }
   }
 }

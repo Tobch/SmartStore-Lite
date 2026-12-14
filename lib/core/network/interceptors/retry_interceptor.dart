@@ -1,32 +1,47 @@
+import 'dart:math';
 import 'package:dio/dio.dart';
+import '../../../app_config.dart';
 
+/// Retries timeouts and 5xx responses with exponential backoff
+/// (500 ms, 1 s, 2 s, ...).
 class RetryInterceptor extends Interceptor {
   final Dio dio;
-  final int maxRetries = 3;
+  final int maxRetries;
+  final Duration baseDelay;
 
-  RetryInterceptor(this.dio);
+  RetryInterceptor(
+    this.dio, {
+    this.maxRetries = AppConfig.maxRetries,
+    this.baseDelay = const Duration(milliseconds: 500),
+  });
 
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
-    if (_shouldRetry(err) && err.requestOptions.extra['retries'] != maxRetries) {
-      int retries = err.requestOptions.extra['retries'] ?? 0;
-      err.requestOptions.extra['retries'] = retries + 1;
-      
-      await Future.delayed(Duration(milliseconds: 1000 * (retries + 1))); // Exponential backoff
-      
-      try {
-        final response = await dio.fetch(err.requestOptions);
-        return handler.resolve(response);
-      } catch (e) {
-        return super.onError(err, handler);
-      }
+    final attempt = (err.requestOptions.extra['retries'] as int?) ?? 0;
+
+    if (!shouldRetry(err) || attempt >= maxRetries) {
+      handler.next(err);
+      return;
     }
-    super.onError(err, handler);
+
+    err.requestOptions.extra['retries'] = attempt + 1;
+    await Future.delayed(delayFor(attempt));
+
+    try {
+      final response = await dio.fetch(err.requestOptions);
+      handler.resolve(response);
+    } on DioException catch (e) {
+      handler.next(e);
+    }
   }
 
-  bool _shouldRetry(DioException err) {
-    return err.type == DioExceptionType.connectionTimeout || 
-           err.type == DioExceptionType.receiveTimeout ||
-           (err.response?.statusCode != null && err.response!.statusCode! >= 500);
+  Duration delayFor(int attempt) => baseDelay * pow(2, attempt).toInt();
+
+  static bool shouldRetry(DioException err) {
+    final status = err.response?.statusCode;
+    return err.type == DioExceptionType.connectionTimeout ||
+        err.type == DioExceptionType.sendTimeout ||
+        err.type == DioExceptionType.receiveTimeout ||
+        (status != null && status >= 500);
   }
 }
