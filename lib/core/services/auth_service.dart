@@ -10,51 +10,64 @@ class AuthService {
 
   User? get currentUser => _auth.currentUser;
 
-  Future<void> _saveUserToSQLite(UserModel user) async {
-    try {
-      final db = await DBHelper.instance.database;
-      await db.insert(
-        'users',
-        user.toDbMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    } catch (_) {}
+  Future<void> cacheUser(UserModel user) async {
+    final db = await DBHelper.instance.database;
+    await db.insert(
+      'users',
+      user.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// The profile saved on this device at the last online sign-in.
+  Future<UserModel?> getCachedUser(String uid) async {
+    final db = await DBHelper.instance.database;
+    final rows = await db.query('users', where: 'id = ?', whereArgs: [uid]);
+    if (rows.isEmpty) return null;
+    return UserModel.fromMap(rows.first, uid);
   }
 
   Future<UserModel?> login(String email, String password) async {
-    UserCredential credential = await _auth.signInWithEmailAndPassword(
+    final credential = await _auth.signInWithEmailAndPassword(
         email: email, password: password);
-    final user = await getUserData(credential.user!.uid);
-    if (user != null) {
-      await _saveUserToSQLite(user);
-    }
-    return user;
+    return getUserData(credential.user!.uid);
   }
 
-  Future<UserModel?> register(String name, String email, String password, String role) async {
-    UserCredential credential = await _auth.createUserWithEmailAndPassword(
+  Future<UserModel?> register(
+      String name, String email, String password, String role) async {
+    final credential = await _auth.createUserWithEmailAndPassword(
         email: email, password: password);
-    
-    UserModel newUser = UserModel(
+
+    final newUser = UserModel(
       id: credential.user!.uid,
       name: name,
       email: email,
-      role: role,
+      role: UserModel.normalizeRole(role),
     );
 
     await _firestore.collection('users').doc(newUser.id).set(newUser.toMap());
-    await _saveUserToSQLite(newUser);
+    await cacheUser(newUser);
     return newUser;
   }
 
   Future<UserModel?> getUserData(String uid) async {
-    DocumentSnapshot doc = await _firestore.collection('users').doc(uid).get();
-    if (doc.exists) {
-      final user = UserModel.fromMap(doc.data() as Map<String, dynamic>, doc.id);
-      await _saveUserToSQLite(user);
-      return user;
-    }
-    return null;
+    final doc = await _firestore.collection('users').doc(uid).get();
+    if (!doc.exists || doc.data() == null) return null;
+    final user = UserModel.fromMap(doc.data()!, doc.id);
+    await cacheUser(user);
+    return user;
+  }
+
+  Future<void> updateProfile(UserModel user) async {
+    await cacheUser(user);
+    await _firestore
+        .collection('users')
+        .doc(user.id)
+        .set(user.toMap(), SetOptions(merge: true));
+  }
+
+  Future<void> sendPasswordReset(String email) async {
+    await _auth.sendPasswordResetEmail(email: email);
   }
 
   Future<void> logout() async {

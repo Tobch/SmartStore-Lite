@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/localization/app_strings.dart';
+import '../../core/services/connectivity_service.dart';
+import '../../core/services/sync_service.dart';
+import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/dashboard_viewmodel.dart';
 import '../../viewmodels/product_viewmodel.dart';
-import '../../viewmodels/stock_movement_viewmodel.dart';
 import '../../viewmodels/reports_viewmodel.dart';
-import '../../core/services/sync_service.dart';
+import '../../viewmodels/stock_movement_viewmodel.dart';
 import '../dashboard/dashboard_screen.dart';
-import '../responsive/product_master_detail_landscape.dart';
 import '../movements/movement_history_screen.dart';
 import '../reports/reports_screen.dart';
+import '../responsive/product_master_detail_landscape.dart';
 import '../settings/settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -19,30 +22,39 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final SyncService _syncService = SyncService();
   int _currentIndex = 0;
 
   @override
   void initState() {
     super.initState();
+    _syncService.dataVersion.addListener(_reloadAfterSync);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final syncService = SyncService();
-
-      await syncService.startRealtimeSync();
-
-      if (mounted) {
-        context.read<StockMovementViewModel>().loadMovements();
-        context.read<DashboardViewModel>().loadDashboardMetrics();
-      }
+      context.read<ConnectivityService>().start();
+      await _syncService.startRealtimeSync();
+      _reloadAfterSync();
     });
   }
 
   @override
-  Widget build(BuildContext context) {
-    // Overriding to true so the Reports tab is always visible for testing.
-    // Change back to: authVM.currentUser?.role.toLowerCase() == 'manager' for production.
-    final bool isManager = true;
+  void dispose() {
+    _syncService.dataVersion.removeListener(_reloadAfterSync);
+    super.dispose();
+  }
 
-    final List<Widget> screens = [
+  /// Local data changed because of a sync: refresh what is on screen.
+  void _reloadAfterSync() {
+    if (!mounted) return;
+    context.read<DashboardViewModel>().loadDashboardMetrics();
+    context.read<ProductViewModel>().loadProducts();
+    context.read<StockMovementViewModel>().reloadMovements();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isManager = context.watch<AuthViewModel>().isManager;
+
+    final screens = <Widget>[
       const DashboardScreen(),
       const ProductResponsiveWrapper(),
       const MovementHistoryScreen(),
@@ -50,28 +62,13 @@ class _HomeScreenState extends State<HomeScreen> {
       const SettingsScreen(),
     ];
 
-    final List<BottomNavigationBarItem> navItems = [
-      const BottomNavigationBarItem(
-        icon: Icon(Icons.dashboard),
-        label: 'Dashboard',
-      ),
-      const BottomNavigationBarItem(
-        icon: Icon(Icons.inventory_2),
-        label: 'Products',
-      ),
-      const BottomNavigationBarItem(
-        icon: Icon(Icons.swap_horiz),
-        label: 'Movements',
-      ),
+    final destinations = <NavigationDestination>[
+      NavigationDestination(icon: const Icon(Icons.dashboard), label: context.tr('dashboard')),
+      NavigationDestination(icon: const Icon(Icons.inventory_2), label: context.tr('products')),
+      NavigationDestination(icon: const Icon(Icons.swap_horiz), label: context.tr('movements')),
       if (isManager)
-        const BottomNavigationBarItem(
-          icon: Icon(Icons.bar_chart),
-          label: 'Reports',
-        ),
-      const BottomNavigationBarItem(
-        icon: Icon(Icons.settings),
-        label: 'Settings',
-      ),
+        NavigationDestination(icon: const Icon(Icons.bar_chart), label: context.tr('reports')),
+      NavigationDestination(icon: const Icon(Icons.settings), label: context.tr('settings')),
     ];
 
     if (_currentIndex >= screens.length) {
@@ -83,9 +80,10 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _currentIndex,
         children: screens,
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) {
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        destinations: destinations,
+        onDestinationSelected: (index) {
           setState(() => _currentIndex = index);
           if (index == 0) {
             context.read<DashboardViewModel>().loadDashboardMetrics();
@@ -97,10 +95,6 @@ class _HomeScreenState extends State<HomeScreen> {
             context.read<ReportsViewModel>().loadReports();
           }
         },
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: Theme.of(context).colorScheme.primary,
-        unselectedItemColor: Colors.grey,
-        items: navItems,
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
+import '../../viewmodels/auth_viewmodel.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -11,34 +12,31 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  bool _isLoading = false;
   String? _message;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
 
   Future<void> _resetPassword() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() {
-      _isLoading = true;
-      _message = null;
-    });
+    setState(() => _message = null);
 
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(
-        email: _emailController.text.trim(),
-      );
-      setState(() {
-        _message = 'Password reset link sent! Check your inbox.';
-      });
-    } on FirebaseAuthException catch (e) {
-      setState(() {
-        _message = e.message ?? 'An error occurred';
-      });
-    } finally {
-      setState(() => _isLoading = false);
-    }
+    final authVM = context.read<AuthViewModel>();
+    final sent = await authVM.sendPasswordReset(_emailController.text.trim());
+    if (!mounted) return;
+    setState(() {
+      _message = sent
+          ? 'Password reset link sent! Check your inbox.'
+          : authVM.errorMessage ?? 'An error occurred';
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = context.watch<AuthViewModel>().isLoading;
     return Scaffold(
       appBar: AppBar(title: const Text('Password Recovery')),
       body: Padding(
@@ -66,8 +64,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   child: Text(_message!),
                 ),
               ElevatedButton(
-                onPressed: _isLoading ? null : _resetPassword,
-                child: _isLoading
+                onPressed: isLoading ? null : _resetPassword,
+                child: isLoading
                     ? const CircularProgressIndicator()
                     : const Text('SEND RESET LINK'),
               ),

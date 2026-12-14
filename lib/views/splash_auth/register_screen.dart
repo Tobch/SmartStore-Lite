@@ -56,7 +56,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   validator: (v) => v == null || v.length < 6 ? 'Password must be >= 6 characters' : null,
                 ),
                 const SizedBox(height: 20),
-                // Role Selection (Requirement #1)
+                // Role selection
                 InputDecorator(
                   decoration: const InputDecoration(labelText: 'Account Role'),
                   child: DropdownButtonHideUnderline(
