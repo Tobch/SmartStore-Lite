@@ -156,14 +156,14 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                     ],
 
                     DropdownButtonFormField<String>(
-                      isExpanded: true, // ADDED to fix overflow
+                      isExpanded: true,
                       value: _selectedProductId,
                       decoration: const InputDecoration(labelText: 'Product'),
                       items: vm.products.map((p) => DropdownMenuItem(
                         value: p.id,
                         child: Text(
                           p.name,
-                          overflow: TextOverflow.ellipsis, // ADDED to fix overflow
+                          overflow: TextOverflow.ellipsis,
                         ),
                       )).toList(),
                       onChanged: (val) {
@@ -191,7 +191,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                     // Source Location (for OUT, TRANSFER, and ADJUSTMENT)
                     if (_selectedType != 'IN') ...[
                       DropdownButtonFormField<String>(
-                        isExpanded: true, // ADDED to fix overflow
+                        isExpanded: true,
                         value: _selectedFromLocationId,
                         decoration: InputDecoration(
                           labelText: _selectedType == 'ADJUSTMENT' ? 'Location' : 'Source Location',
@@ -200,7 +200,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                           value: loc.id,
                           child: Text(
                             loc.name,
-                            overflow: TextOverflow.ellipsis, // ADDED to fix overflow
+                            overflow: TextOverflow.ellipsis,
                           ),
                         )).toList(),
                         onChanged: (val) {
@@ -227,7 +227,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                     // Destination Location (for IN and TRANSFER)
                     if (_selectedType == 'IN' || _selectedType == 'TRANSFER') ...[
                       DropdownButtonFormField<String>(
-                        isExpanded: true, // ADDED to fix overflow
+                        isExpanded: true,
                         value: _selectedToLocationId,
                         decoration: InputDecoration(
                           labelText: _selectedType == 'IN' ? 'Destination Location' : 'Destination Location',
@@ -236,7 +236,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                           value: loc.id,
                           child: Text(
                             loc.name,
-                            overflow: TextOverflow.ellipsis, // ADDED to fix overflow
+                            overflow: TextOverflow.ellipsis,
                           ),
                         )).toList(),
                         onChanged: (val) => setState(() => _selectedToLocationId = val),

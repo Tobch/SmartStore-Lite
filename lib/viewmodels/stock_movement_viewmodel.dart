@@ -41,8 +41,17 @@ class StockMovementViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Loads full movement history with product and location names
+  String? _lastProductId;
+  bool _lastFilterToday = false;
+
+  /// Reloads with the filters of the last [loadMovements] call.
+  Future<void> reloadMovements() =>
+      loadMovements(productId: _lastProductId, filterToday: _lastFilterToday);
+
+  // Loads movement history with product and location names
   Future<void> loadMovements({String? productId, bool filterToday = false}) async {
+    _lastProductId = productId;
+    _lastFilterToday = filterToday;
     _isLoading = true;
     notifyListeners();
 
@@ -67,12 +76,9 @@ class StockMovementViewModel extends ChangeNotifier {
       args.add(productId);
     }
     
-    // ADDED: Filter logic for 'Today's Movements'
     if (filterToday) {
-      // Get current date string in UTC (matches SQLite datetime format)
-      String today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
-      query += " AND date(s.timestamp) = date(?)";
-      args.add(today);
+      query += ' AND s.timestamp LIKE ?';
+      args.add('${MovementRepository.todayPrefix()}%');
     }
     
     query += ' ORDER BY s.timestamp DESC';
@@ -123,14 +129,6 @@ class StockMovementViewModel extends ChangeNotifier {
         throw Exception('Destination location is required for Stock In.');
       }
 
-      // Check available stock if goods are leaving a location
-      if (fromLocationId != null) {
-        int currentStock = await _movementRepo.calculateStock(productId, fromLocationId);
-        if (quantity > currentStock) {
-          throw Exception('Stock out cannot exceed available quantity. (Available: $currentStock)');
-        }
-      }
-
       final movement = StockMovementModel(
         productId: productId,
         movementType: movementType,
@@ -140,7 +138,7 @@ class StockMovementViewModel extends ChangeNotifier {
         userId: userId,
       );
 
-      // Record transaction locally in SQLite
+      // Stock-out check and insert happen in one transaction.
       await _movementRepo.recordTransfer(movement);
 
       // Check Stock Alert Threshold and Trigger Notification
@@ -151,13 +149,12 @@ class StockMovementViewModel extends ChangeNotifier {
         affectedProduct = null;
       }
 
-      if (affectedProduct != null && (movementType == 'OUT' || movementType == 'TRANSFER')) {
-        int newStockAtSource = await _movementRepo.calculateStock(productId, fromLocationId!);
+      if (affectedProduct != null && fromLocationId != null) {
+        int newStockAtSource = await _movementRepo.calculateStock(productId, fromLocationId);
         
         if (newStockAtSource < affectedProduct.minStockThreshold) {
-          // FIXED: Use static method call and provide required 'id' parameter
           NotificationService.showNotification(
-            id: affectedProduct.id.hashCode, // Uses a unique integer based on the product ID
+            id: affectedProduct.id.hashCode,
             title: 'Low Stock Alert ⚠️',
             body: '${affectedProduct.name} stock has dropped to $newStockAtSource units.',
           );

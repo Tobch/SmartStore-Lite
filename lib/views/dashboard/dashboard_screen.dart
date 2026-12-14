@@ -147,7 +147,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildSyncStatusCard(BuildContext context, DashboardViewModel vm, bool isDark) {
-    bool isPending = vm.pendingSyncCount > 0;
+    bool isPending = vm.syncState != SyncState.online;
     
     Color bgColor = isPending 
         ? (isDark ? Colors.orange.shade900.withOpacity(0.2) : Colors.orange.shade50)
@@ -173,7 +173,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               _isSyncing
                   ? SizedBox(width: 32, height: 32, child: CircularProgressIndicator(strokeWidth: 3, color: textColor))
-                  : Icon(isPending ? Icons.sync_problem_rounded : Icons.cloud_done_rounded, color: textColor, size: 32),
+                  : Icon(
+                      !vm.isOnline
+                          ? Icons.cloud_off_rounded
+                          : isPending
+                              ? Icons.sync_problem_rounded
+                              : Icons.cloud_done_rounded,
+                      color: textColor,
+                      size: 32),
               const SizedBox(width: 20),
               Expanded(
                 child: Column(
@@ -185,9 +192,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      isPending
-                          ? '${vm.pendingSyncCount} pending operations • Tap to push'
-                          : 'System is fully synchronized with Cloud Firestore',
+                      vm.pendingSyncCount > 0
+                          ? '${vm.pendingSyncCount} changes waiting${vm.isOnline ? ' • Tap to push' : ' • will upload when online'}'
+                          : vm.isOnline
+                              ? 'System is fully synchronized with Cloud Firestore'
+                              : 'No connection. Changes are saved on this device.',
                       style: TextStyle(fontSize: 13, color: textColor.withOpacity(0.8), height: 1.2),
                     ),
                   ],

@@ -21,7 +21,7 @@ void main() {
 
   group('SmartStore Lite Comprehensive Test Suite', () {
     
-    // --- 1. Unit Tests (Requirement #5) ---
+    // Unit tests
     test('EAN-13 Barcode Validation Test', () {
       String validBarcode = '6221145523115'; 
       expect(BarcodeValidator.isValidEAN13(validBarcode), true);
@@ -91,7 +91,7 @@ void main() {
     });
 
     test('Stock Calculation Ledger Logic Simulation', () {
-      // Simulates ledger calculations per Requirement #3
+      // Ledger: stock = sum(in) - sum(out) per location
       final movements = [
         {'type': 'IN', 'from': null, 'to': 'WH-01', 'qty': 100},
         {'type': 'TRANSFER', 'from': 'WH-01', 'to': 'STORE-01', 'qty': 30},
@@ -120,7 +120,7 @@ void main() {
       expect(sourceLoc != sameLoc, false);
     });
 
-    // --- 2. Widget Tests (Requirement #5) ---
+    // Widget tests
     testWidgets('App smoke test with MultiProvider', (WidgetTester tester) async {
       await tester.pumpWidget(
         MultiProvider(
