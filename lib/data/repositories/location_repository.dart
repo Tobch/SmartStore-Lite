@@ -1,11 +1,24 @@
+import 'dart:convert';
 import 'package:sqflite_sqlcipher/sqflite.dart';
+import 'package:uuid/uuid.dart';
 import '../../core/database/db_helper.dart';
 import '../models/location_model.dart';
-import 'package:uuid/uuid.dart';
-import 'dart:convert';
+
+class DuplicateLocationCodeException implements Exception {
+  final String code;
+  DuplicateLocationCodeException(this.code);
+
+  @override
+  String toString() => 'A location with code "$code" already exists.';
+}
 
 class LocationRepository {
   final DBHelper _dbHelper = DBHelper.instance;
+
+  // Fixed ids so two devices that both seed while offline create the
+  // same records instead of two "Main Store" rows with different ids.
+  static const String defaultStoreId = 'loc-store-01';
+  static const String defaultWarehouseId = 'loc-wh-01';
 
   Future<List<LocationModel>> getAllLocations() async {
     final db = await _dbHelper.database;
@@ -13,32 +26,63 @@ class LocationRepository {
     return maps.map((map) => LocationModel.fromMap(map)).toList();
   }
 
-  // Helper method to seed initial locations if the DB is empty
   Future<void> seedDefaultLocations() async {
     final db = await _dbHelper.database;
-    final count = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM locations'));
-    
-    if (count == 0) {
-      final defaultStore = LocationModel(name: 'Main Store', code: 'STORE-01', isWarehouse: false);
-      final defaultWarehouse = LocationModel(name: 'Main Warehouse', code: 'WH-01', isWarehouse: true);
-      
-      await db.transaction((txn) async {
-        await txn.insert('locations', defaultStore.toMap());
-        await txn.insert('locations', defaultWarehouse.toMap());
-        
-        // Queue for sync
-        await _queueSync(txn, defaultStore);
-        await _queueSync(txn, defaultWarehouse);
-      });
-    }
+    final count = Sqflite.firstIntValue(
+        await db.rawQuery('SELECT COUNT(*) FROM locations'));
+    if (count != 0) return;
+
+    final defaults = [
+      LocationModel(
+          id: defaultStoreId, name: 'Main Store', code: 'STORE-01'),
+      LocationModel(
+          id: defaultWarehouseId,
+          name: 'Main Warehouse',
+          code: 'WH-01',
+          isWarehouse: true),
+    ];
+
+    await db.transaction((txn) async {
+      for (final loc in defaults) {
+        await txn.insert('locations', loc.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+        await _queueSync(txn, loc, 'CREATE');
+      }
+    });
   }
 
-  Future<void> _queueSync(Transaction txn, LocationModel loc) async {
+  Future<void> addLocation(LocationModel location) async {
+    final db = await _dbHelper.database;
+    await db.transaction((txn) async {
+      await _ensureCodeIsFree(txn, location);
+      await txn.insert('locations', location.toMap());
+      await _queueSync(txn, location, 'CREATE');
+    });
+  }
+
+  Future<void> updateLocation(LocationModel location) async {
+    final db = await _dbHelper.database;
+    await db.transaction((txn) async {
+      await _ensureCodeIsFree(txn, location);
+      await txn.update('locations', location.toMap(),
+          where: 'id = ?', whereArgs: [location.id]);
+      await _queueSync(txn, location, 'UPDATE');
+    });
+  }
+
+  Future<void> _ensureCodeIsFree(Transaction txn, LocationModel location) async {
+    final clash = await txn.query('locations',
+        where: 'code = ? AND id != ?', whereArgs: [location.code, location.id]);
+    if (clash.isNotEmpty) throw DuplicateLocationCodeException(location.code);
+  }
+
+  Future<void> _queueSync(
+      Transaction txn, LocationModel loc, String action) async {
     await txn.insert('pending_changes', {
       'id': const Uuid().v4(),
       'table_name': 'locations',
       'record_id': loc.id,
-      'action_type': 'CREATE',
+      'action_type': action,
       'payload': jsonEncode(loc.toMap()),
       'created_at': DateTime.now().toIso8601String(),
       'retry_count': 0,

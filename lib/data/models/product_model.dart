@@ -23,9 +23,14 @@ class ProductModel {
     this.minStockThreshold = 5,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : id = id ?? const Uuid().v4(),
+  })  : id = id ?? idForBarcode(barcode),
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
+
+  /// New products get an id derived from the barcode, so the same product
+  /// added on two devices while offline becomes one Firestore document.
+  static String idForBarcode(String barcode) =>
+      barcode.trim().isEmpty ? const Uuid().v4() : 'prd-${barcode.trim()}';
 
   Map<String, dynamic> toMap() {
     return {

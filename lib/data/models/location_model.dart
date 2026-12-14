@@ -13,6 +13,15 @@ class LocationModel {
     this.isWarehouse = false,
   }) : id = id ?? const Uuid().v4();
 
+  LocationModel copyWith({String? name, String? code, bool? isWarehouse}) {
+    return LocationModel(
+      id: id,
+      name: name ?? this.name,
+      code: code ?? this.code,
+      isWarehouse: isWarehouse ?? this.isWarehouse,
+    );
+  }
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -23,11 +32,12 @@ class LocationModel {
   }
 
   factory LocationModel.fromMap(Map<String, dynamic> map) {
+    final warehouse = map['is_warehouse'];
     return LocationModel(
       id: map['id'] as String,
       name: map['name'] as String,
       code: map['code'] as String,
-      isWarehouse: (map['is_warehouse'] as int) == 1,
+      isWarehouse: warehouse == 1 || warehouse == true,
     );
   }
 }
