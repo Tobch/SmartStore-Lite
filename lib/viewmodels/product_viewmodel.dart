@@ -1,68 +1,91 @@
 import 'package:flutter/material.dart';
-import 'package:dio/dio.dart';
-import 'dart:async';
+import '../data/models/location_model.dart';
 import '../data/models/product_model.dart';
+import '../data/repositories/location_repository.dart';
+import '../data/repositories/movement_repository.dart';
 import '../data/repositories/product_repository.dart';
-import '../core/network/interceptors/error_interceptor.dart';
-import '../core/database/db_helper.dart';
 import '../core/services/sync_service.dart';
+
+enum ProductSort { name, price, stock }
 
 class ProductViewModel extends ChangeNotifier {
   final ProductRepository _repository = ProductRepository();
+  final MovementRepository _movementRepo = MovementRepository();
+  final LocationRepository _locationRepo = LocationRepository();
   final SyncService _syncService = SyncService();
-  
+
   List<ProductModel> _products = [];
   List<ProductModel> _filteredProducts = [];
+  List<LocationModel> _locations = [];
   Map<String, int> _productStock = {};
   bool _isLoading = false;
+  String? _errorMessage;
+
   String _searchQuery = '';
+  String _rawSearchQuery = '';
   bool _onlyLowStock = false;
+  String? _categoryFilter;
+  String? _locationFilter;
+  ProductSort _sortBy = ProductSort.name;
+  bool _sortAscending = true;
+  bool _isGridView = false;
+
   ProductModel? _selectedProduct;
+  Map<String, int> _selectedStockByLocation = {};
+  bool _isLoadingSelectedStock = false;
 
   List<ProductModel> get filteredProducts => _filteredProducts;
+  List<ProductModel> get allProducts => _products;
+  List<LocationModel> get locations => _locations;
   bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+  String get searchQuery => _rawSearchQuery;
   bool get onlyLowStock => _onlyLowStock;
+  String? get categoryFilter => _categoryFilter;
+  String? get locationFilter => _locationFilter;
+  ProductSort get sortBy => _sortBy;
+  bool get sortAscending => _sortAscending;
+  bool get isGridView => _isGridView;
   ProductModel? get selectedProduct => _selectedProduct;
+  Map<String, int> get selectedStockByLocation => _selectedStockByLocation;
+  bool get isLoadingSelectedStock => _isLoadingSelectedStock;
 
+  List<String> get categories {
+    final set = _products.map((p) => p.category).toSet().toList()..sort();
+    return set;
+  }
+
+  /// Stock shown in the list: at the filtered location, or the total.
   int getProductStock(String productId) => _productStock[productId] ?? 0;
 
   Future<void> loadProducts() async {
     _isLoading = true;
     notifyListeners();
-    
-    // Pull remote updates from Firestore first so multi-device sync populates local storage
-    try {
-      await _syncService.pullRemoteChanges();
-    } catch (e) {
-      debugPrint('Pull sync offline fallback: $e');
+
+    await _locationRepo.seedDefaultLocations();
+    _locations = await _locationRepo.getAllLocations();
+    if (_locationFilter != null &&
+        !_locations.any((l) => l.id == _locationFilter)) {
+      _locationFilter = null;
     }
-
     _products = await _repository.getAllProducts();
+    _productStock =
+        await _movementRepo.stockByProduct(locationId: _locationFilter);
 
-    final db = await DBHelper.instance.database;
-    final stockRows = await db.rawQuery('''
-      SELECT product_id,
-        COALESCE(SUM(CASE WHEN from_location_id IS NULL AND to_location_id IS NOT NULL THEN quantity ELSE 0 END), 0) -
-        COALESCE(SUM(CASE WHEN from_location_id IS NOT NULL AND to_location_id IS NULL THEN quantity ELSE 0 END), 0) as total_stock
-      FROM stock_movements
-      GROUP BY product_id
-    ''');
-
-    _productStock = {};
-    for (var row in stockRows) {
-      if (row['product_id'] != null) {
-        _productStock[row['product_id'] as String] = (row['total_stock'] as num? ?? 0).toInt();
-      }
+    final selected = _selectedProduct;
+    if (selected != null) {
+      _selectedProduct = _products.where((p) => p.id == selected.id).firstOrNull;
+      await _loadSelectedStock();
     }
 
     _applyFilters();
-    
     _isLoading = false;
     notifyListeners();
   }
 
   void searchProducts(String query) {
-    _searchQuery = query.toLowerCase();
+    _rawSearchQuery = query;
+    _searchQuery = query.trim().toLowerCase();
     _applyFilters();
   }
 
@@ -71,65 +94,167 @@ class ProductViewModel extends ChangeNotifier {
     _applyFilters();
   }
 
-  void selectProduct(ProductModel? product) {
-    _selectedProduct = product;
+  void setCategoryFilter(String? category) {
+    _categoryFilter = category;
+    _applyFilters();
+  }
+
+  Future<void> setLocationFilter(String? locationId) async {
+    _locationFilter = locationId;
+    _productStock = await _movementRepo.stockByProduct(locationId: locationId);
+    _applyFilters();
+  }
+
+  void setSort(ProductSort sort) {
+    if (_sortBy == sort) {
+      _sortAscending = !_sortAscending;
+    } else {
+      _sortBy = sort;
+      _sortAscending = true;
+    }
+    _applyFilters();
+  }
+
+  void toggleViewMode() {
+    _isGridView = !_isGridView;
     notifyListeners();
+  }
+
+  void clearFilters() {
+    _searchQuery = '';
+    _rawSearchQuery = '';
+    _onlyLowStock = false;
+    _categoryFilter = null;
+    setLocationFilter(null);
+  }
+
+  Future<void> selectProduct(ProductModel? product) async {
+    _selectedProduct = product;
+    _selectedStockByLocation = {};
+    notifyListeners();
+    await _loadSelectedStock();
+    notifyListeners();
+  }
+
+  Future<void> _loadSelectedStock() async {
+    final product = _selectedProduct;
+    if (product == null) return;
+    _isLoadingSelectedStock = true;
+    final stock = await _movementRepo.stockByLocation(product.id);
+    if (_selectedProduct?.id == product.id) {
+      _selectedStockByLocation = stock;
+    }
+    _isLoadingSelectedStock = false;
   }
 
   void _applyFilters() {
     _filteredProducts = _products.where((p) {
       final matchesSearch = _searchQuery.isEmpty ||
-          p.name.toLowerCase().contains(_searchQuery) || 
+          p.name.toLowerCase().contains(_searchQuery) ||
+          (p.brand?.toLowerCase().contains(_searchQuery) ?? false) ||
           p.barcode.contains(_searchQuery) ||
           p.category.toLowerCase().contains(_searchQuery);
-
       if (!matchesSearch) return false;
 
-      if (_onlyLowStock) {
-        final stock = getProductStock(p.id);
-        return stock < p.minStockThreshold;
+      if (_categoryFilter != null && p.category != _categoryFilter) {
+        return false;
       }
 
+      final stock = getProductStock(p.id);
+      if (_locationFilter != null && stock <= 0) return false;
+      if (_onlyLowStock && stock >= p.minStockThreshold) return false;
       return true;
     }).toList();
-    notifyListeners();
-  }
 
-  Future<dynamic> lookupBarcode(String barcode) async {
-    try {
-      return await _repository.lookupBarcodeAPI(barcode);
-    } on DioException catch (e) {
-      if (e.error is ProductNotFoundException) {
-        throw e.error!;
+    int compare(ProductModel a, ProductModel b) {
+      switch (_sortBy) {
+        case ProductSort.name:
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        case ProductSort.price:
+          return a.price.compareTo(b.price);
+        case ProductSort.stock:
+          return getProductStock(a.id).compareTo(getProductStock(b.id));
       }
-      rethrow;
     }
-  }
 
-  Future<void> addProduct(ProductModel product) async {
-    _isLoading = true;
-    notifyListeners();
-
-    await _repository.saveProduct(product);
-    
-    // Trigger background sync upload
-    _syncService.syncPendingChanges();
-
-    await loadProducts();
-
-    _isLoading = false;
+    _filteredProducts.sort((a, b) => _sortAscending ? compare(a, b) : compare(b, a));
     notifyListeners();
   }
 
-  Future<void> updateProduct(ProductModel product) async {
+  /// Finds the product whose name best matches a spoken phrase.
+  ProductModel? findProductByName(String phrase) {
+    final words = phrase
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.isEmpty) return null;
+
+    ProductModel? best;
+    int bestScore = 0;
+    for (final p in _products) {
+      final haystack = '${p.name} ${p.brand ?? ''}'.toLowerCase();
+      final score = words.where(haystack.contains).length;
+      if (score > bestScore) {
+        best = p;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  /// Finds a location mentioned in a spoken phrase ("warehouse", "store",
+  /// or a location's own name).
+  LocationModel? findLocationInPhrase(String phrase) {
+    final lower = phrase.toLowerCase();
+    for (final loc in _locations) {
+      if (lower.contains(loc.name.toLowerCase())) return loc;
+    }
+    if (lower.contains('warehouse')) {
+      return _locations.where((l) => l.isWarehouse).firstOrNull;
+    }
+    if (lower.contains('store') || lower.contains('shop')) {
+      return _locations.where((l) => !l.isWarehouse).firstOrNull;
+    }
+    return null;
+  }
+
+  Future<int> stockAt(String productId, String locationId) =>
+      _movementRepo.calculateStock(productId, locationId);
+
+  Future<int> totalStock(String productId) async {
+    final all = await _movementRepo.stockByProduct();
+    return all[productId] ?? 0;
+  }
+
+  Future<Map<String, String>?> lookupBarcode(String barcode) =>
+      _repository.lookupBarcodeAPI(barcode);
+
+  Future<bool> addProduct(ProductModel product) =>
+      _save(() => _repository.saveProduct(product));
+
+  Future<bool> updateProduct(ProductModel product) =>
+      _save(() => _repository.updateProduct(product));
+
+  Future<bool> updateThreshold(String productId, int threshold) =>
+      _save(() => _repository.updateThreshold(productId, threshold));
+
+  Future<bool> _save(Future<void> Function() write) async {
     _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
-    await _repository.updateProduct(product);
+    try {
+      await write();
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+
     _syncService.syncPendingChanges();
     await loadProducts();
-
-    _isLoading = false;
-    notifyListeners();
+    return true;
   }
 }

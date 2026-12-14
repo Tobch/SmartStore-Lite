@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 import '../../viewmodels/product_viewmodel.dart';
 import '../../data/models/product_model.dart';
 import '../../core/utils/barcode_validator.dart';
-import '../../core/network/interceptors/error_interceptor.dart';
+import '../../core/network/app_exceptions.dart';
+import '../../viewmodels/settings_viewmodel.dart';
 
 class ProductEditScreen extends StatefulWidget {
   final ProductModel? product;
@@ -22,7 +23,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   final _categoryController = TextEditingController();
   final _imageUrlController = TextEditingController();
   final _priceController = TextEditingController();
-  final _thresholdController = TextEditingController(text: '5');
+  final _thresholdController = TextEditingController();
 
   bool _isLookingUp = false;
   bool get _isEditing => widget.product != null;
@@ -39,6 +40,9 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       _imageUrlController.text = p.imageUrl ?? '';
       _priceController.text = p.price.toString();
       _thresholdController.text = p.minStockThreshold.toString();
+    } else {
+      _thresholdController.text =
+          context.read<SettingsViewModel>().globalLowStockThreshold.toString();
     }
   }
 
@@ -57,7 +61,6 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
   Future<void> _lookupBarcode() async {
     final barcode = _barcodeController.text.trim();
     
-    // Validate EAN-13 before making API request[cite: 3]
     if (!BarcodeValidator.isValidEAN13(barcode)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Invalid EAN-13 Barcode check-digit format.')),
@@ -82,16 +85,14 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
           const SnackBar(content: Text('Product details fetched from Open Food Facts!')),
         );
       }
-    } on ProductNotFoundException catch (e) {
-      // Maps the API error to a friendly message, allowing manual entry[cite: 2]
+      if (data == null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(const ProductNotFoundException().message)),
+        );
+      }
+    } on AppException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Network error. You can enter details manually.')),
-        );
       }
     } finally {
       if (mounted) setState(() => _isLookingUp = false);
@@ -114,25 +115,20 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
       updatedAt: DateTime.now(),
     );
 
-    if (_isEditing) {
-      await context.read<ProductViewModel>().updateProduct(product);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Product updated and queued for sync.')),
-        );
-        Navigator.pop(context);
-      }
-      return;
-    }
+    final vm = context.read<ProductViewModel>();
+    final saved = _isEditing
+        ? await vm.updateProduct(product)
+        : await vm.addProduct(product);
+    if (!mounted) return;
 
-    await context.read<ProductViewModel>().addProduct(product);
-    
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Product saved and queued for sync.')),
-      );
-      Navigator.pop(context);
-    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(saved
+          ? (_isEditing
+              ? 'Product updated and queued for sync.'
+              : 'Product saved and queued for sync.')
+          : vm.errorMessage ?? 'Could not save the product.'),
+    ));
+    if (saved) Navigator.pop(context);
   }
 
   @override
@@ -147,7 +143,6 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Barcode input with lookup button[cite: 2]
                 TextFormField(
                   controller: _barcodeController,
                   decoration: InputDecoration(
@@ -212,7 +207,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
                         validator: (v) {
                           if (v == null || v.isEmpty) return 'Required field';
                           final price = double.tryParse(v);
-                          if (price == null || price <= 0) return 'Must be > 0'; // Requirement #4 Validation[cite: 3]
+                          if (price == null || price <= 0) return 'Must be > 0';
                           return null;
                         },
                       ),
