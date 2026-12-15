@@ -11,10 +11,20 @@ import '../core/services/notification_service.dart';
 import 'auth_viewmodel.dart';
 
 class StockMovementViewModel extends ChangeNotifier {
-  final ProductRepository _productRepo = ProductRepository();
-  final LocationRepository _locationRepo = LocationRepository();
-  final MovementRepository _movementRepo = MovementRepository();
-  final SyncService _syncService = SyncService();
+  final ProductRepository _productRepo;
+  final LocationRepository _locationRepo;
+  final MovementRepository _movementRepo;
+  final SyncService _syncService;
+
+  StockMovementViewModel({
+    ProductRepository? productRepo,
+    LocationRepository? locationRepo,
+    MovementRepository? movementRepo,
+    SyncService? syncService,
+  })  : _productRepo = productRepo ?? ProductRepository(),
+        _locationRepo = locationRepo ?? LocationRepository(),
+        _movementRepo = movementRepo ?? MovementRepository(),
+        _syncService = syncService ?? SyncService();
 
   List<ProductModel> _products = [];
   List<LocationModel> _locations = [];

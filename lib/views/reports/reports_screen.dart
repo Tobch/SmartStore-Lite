@@ -20,13 +20,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Future<void> _pickDateRange(BuildContext context) async {
+    final vm = context.read<ReportsViewModel>();
     final DateTimeRange? picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 1)),
     );
     if (picked != null && mounted) {
-      context.read<ReportsViewModel>().setDateRange(picked.start, picked.end);
+      vm.setDateRange(picked.start, picked.end);
     }
   }
 
@@ -35,6 +36,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (path != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Report exported to: $path')),
+      );
+    }
+  }
+
+  void _exportPDF() async {
+    final success = await context.read<ReportsViewModel>().exportToPDF();
+    if (success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PDF Report generated successfully!')),
       );
     }
   }
@@ -48,10 +58,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
         title: const Text('Reports & Analytics'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.download_rounded),
+            icon: const Icon(Icons.picture_as_pdf_rounded),
+            tooltip: 'Export PDF',
+            onPressed: (vm.movementHistory.isNotEmpty || vm.categoryStockValue.isNotEmpty)
+                ? _exportPDF
+                : null,
+          ),
+          IconButton(
+            icon: const Icon(Icons.table_chart_rounded),
             tooltip: 'Export CSV',
             onPressed: vm.movementHistory.isNotEmpty ? _exportCSV : null,
-          )
+          ),
         ],
       ),
       body: RefreshIndicator(
@@ -75,18 +92,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     const SizedBox(height: 16),
                     if (vm.fastestMoving.isEmpty)
                       _buildEmptyState('No stock-out movements yet. Record OUT movements to generate insights.')
-                    else
+                    else ...[
+                      _buildFastestMovingBarChart(vm),
+                      const SizedBox(height: 16),
                       Container(
                         decoration: BoxDecoration(
                           color: Theme.of(context).cardTheme.color,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Theme.of(context).dividerColor.withOpacity(0.1)),
+                          border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.1)),
                         ),
                         child: Column(
                           children: vm.fastestMoving.map((item) => ListTile(
                             leading: Container(
                               padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(color: Colors.green.withOpacity(0.1), shape: BoxShape.circle),
+                              decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.1), shape: BoxShape.circle),
                               child: const Icon(Icons.trending_up, color: Colors.green, size: 20),
                             ),
                             title: Text(item['name'] ?? 'Product', style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -94,6 +113,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           )).toList(),
                         ),
                       ),
+                    ],
                     
                     const SizedBox(height: 32),
                     Row(
@@ -140,7 +160,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                               leading: Container(
                                 padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(color: iconColor.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+                                decoration: BoxDecoration(color: iconColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
                                 child: Icon(iconData, color: iconColor),
                               ),
                               title: Text('${move['product_name'] ?? 'Product'}', style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -271,6 +291,88 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildFastestMovingBarChart(ReportsViewModel vm) {
+    if (vm.fastestMoving.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final maxVal = vm.fastestMoving.fold<double>(
+      0.0,
+      (max, item) {
+        final val = (item['total_out'] as num? ?? 0).toDouble();
+        return val > max ? val : max;
+      },
+    );
+
+    return Container(
+      height: 180,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.1)),
+      ),
+      child: BarChart(
+        BarChartData(
+          alignment: BarChartAlignment.spaceAround,
+          maxY: (maxVal * 1.2).clamp(5.0, 10000.0),
+          barTouchData: BarTouchData(
+            enabled: true,
+            touchTooltipData: BarTouchTooltipData(
+              getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                final item = vm.fastestMoving[groupIndex];
+                return BarTooltipItem(
+                  '${item['name']}\n${rod.toY.toInt()} units',
+                  const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                );
+              },
+            ),
+          ),
+          titlesData: FlTitlesData(
+            show: true,
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                getTitlesWidget: (value, meta) {
+                  int idx = value.toInt();
+                  if (idx >= 0 && idx < vm.fastestMoving.length) {
+                    String name = vm.fastestMoving[idx]['name'] ?? '';
+                    if (name.length > 8) name = '${name.substring(0, 6)}...';
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 6.0),
+                      child: Text(name, style: const TextStyle(fontSize: 10)),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+            leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          ),
+          gridData: const FlGridData(show: false),
+          borderData: FlBorderData(show: false),
+          barGroups: vm.fastestMoving.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final val = (entry.value['total_out'] as num? ?? 0).toDouble();
+            return BarChartGroupData(
+              x: idx,
+              barRods: [
+                BarChartRodData(
+                  toY: val,
+                  color: Colors.teal.shade400,
+                  width: 18,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ],
+            );
+          }).toList(),
+        ),
+      ),
     );
   }
 }

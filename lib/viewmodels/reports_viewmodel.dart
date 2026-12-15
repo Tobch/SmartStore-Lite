@@ -2,6 +2,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:csv/csv.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import '../core/database/db_helper.dart';
 
 class ReportsViewModel extends ChangeNotifier {
@@ -144,6 +147,108 @@ class ReportsViewModel extends ChangeNotifier {
       _errorMessage = 'Export failed: $e';
       notifyListeners();
       return null;
+    }
+  }
+
+  Future<bool> exportToPDF() async {
+    try {
+      final doc = pw.Document();
+      double totalValue = _categoryStockValue.values.fold(0, (sum, val) => sum + val);
+
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+          build: (pw.Context context) {
+            return [
+              pw.Header(
+                level: 0,
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text('SmartStore Lite - Inventory Report',
+                        style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+                    pw.Text(DateTime.now().toIso8601String().substring(0, 10),
+                        style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700)),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 16),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(12),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.blueGrey50,
+                  borderRadius: pw.BorderRadius.circular(8),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
+                  children: [
+                    pw.Column(
+                      children: [
+                        pw.Text('Total Asset Value', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                        pw.Text('EGP ${totalValue.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                      ],
+                    ),
+                    pw.Column(
+                      children: [
+                        pw.Text('Total Categories', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                        pw.Text('${_categoryStockValue.length}', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                      ],
+                    ),
+                    pw.Column(
+                      children: [
+                        pw.Text('Movement Logs', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                        pw.Text('${_movementHistory.length}', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 20),
+              pw.Text('Category Stock Breakdown', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 8),
+              pw.TableHelper.fromTextArray(
+                headers: ['Category', 'Stock Value (EGP)'],
+                data: _categoryStockValue.entries
+                    .map((e) => [e.key, 'EGP ${e.value.toStringAsFixed(2)}'])
+                    .toList(),
+                headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                headerDecoration: const pw.BoxDecoration(color: PdfColors.blue800),
+                cellHeight: 22,
+              ),
+              pw.SizedBox(height: 20),
+              pw.Text('Recent Stock Movement Logs', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 8),
+              pw.TableHelper.fromTextArray(
+                headers: ['Date', 'Type', 'Product', 'Qty', 'User'],
+                data: _movementHistory
+                    .take(25)
+                    .map((row) => [
+                          row['timestamp'].toString().substring(0, 10),
+                          row['movement_type'].toString(),
+                          row['product_name'].toString(),
+                          row['quantity'].toString(),
+                          row['user_name'].toString(),
+                        ])
+                    .toList(),
+                headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                headerDecoration: const pw.BoxDecoration(color: PdfColors.grey800),
+                cellHeight: 20,
+              ),
+            ];
+          },
+        ),
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => doc.save(),
+        name: 'inventory_report_${DateTime.now().millisecondsSinceEpoch}.pdf',
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = 'PDF Export failed: $e';
+      notifyListeners();
+      return false;
     }
   }
 }

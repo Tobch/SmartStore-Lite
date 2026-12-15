@@ -25,7 +25,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final syncService = SyncService();
+      final syncService = context.read<SyncService>();
 
       await syncService.startRealtimeSync();
 

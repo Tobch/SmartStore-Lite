@@ -5,6 +5,7 @@ import '../../viewmodels/stock_movement_viewmodel.dart';
 import '../../viewmodels/dashboard_viewmodel.dart';
 import '../../viewmodels/reports_viewmodel.dart';
 import '../../viewmodels/auth_viewmodel.dart';
+import '../widgets/barcode_scanner_dialog.dart';
 
 class AddMovementScreen extends StatefulWidget {
   const AddMovementScreen({super.key});
@@ -122,7 +123,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     DropdownButtonFormField<String>(
-                      value: _selectedType,
+                      initialValue: _selectedType,
                       decoration: const InputDecoration(labelText: 'Movement Type'),
                       items: _movementTypes.map((type) => DropdownMenuItem(
                         value: type,
@@ -139,7 +140,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
 
                     if (_selectedType == 'ADJUSTMENT') ...[
                       DropdownButtonFormField<String>(
-                        value: _adjustmentDirection,
+                        initialValue: _adjustmentDirection,
                         decoration: const InputDecoration(labelText: 'Adjustment Action'),
                         items: const [
                           DropdownMenuItem(value: 'INCREASE', child: Text('Add Stock (+)')),
@@ -156,14 +157,37 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                     ],
 
                     DropdownButtonFormField<String>(
-                      isExpanded: true, // ADDED to fix overflow
-                      value: _selectedProductId,
-                      decoration: const InputDecoration(labelText: 'Product'),
+                      isExpanded: true,
+                      initialValue: _selectedProductId,
+                      decoration: InputDecoration(
+                        labelText: 'Product',
+                        suffixIcon: IconButton(
+                          icon: const Icon(Icons.qr_code_scanner_rounded),
+                          tooltip: 'Scan Product Barcode',
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final scannedCode = await BarcodeScannerDialog.scan(context);
+                            if (scannedCode != null && scannedCode.isNotEmpty) {
+                              try {
+                                final matchedProduct = vm.products.firstWhere(
+                                  (p) => p.barcode == scannedCode,
+                                );
+                                setState(() => _selectedProductId = matchedProduct.id);
+                                _updateAvailableStock();
+                              } catch (_) {
+                                messenger.showSnackBar(
+                                  SnackBar(content: Text('No product found for barcode: $scannedCode')),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ),
                       items: vm.products.map((p) => DropdownMenuItem(
                         value: p.id,
                         child: Text(
-                          p.name,
-                          overflow: TextOverflow.ellipsis, // ADDED to fix overflow
+                          '${p.name} (${p.barcode})',
+                          overflow: TextOverflow.ellipsis,
                         ),
                       )).toList(),
                       onChanged: (val) {
@@ -192,7 +216,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                     if (_selectedType != 'IN') ...[
                       DropdownButtonFormField<String>(
                         isExpanded: true, // ADDED to fix overflow
-                        value: _selectedFromLocationId,
+                        initialValue: _selectedFromLocationId,
                         decoration: InputDecoration(
                           labelText: _selectedType == 'ADJUSTMENT' ? 'Location' : 'Source Location',
                         ),
@@ -228,7 +252,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                     if (_selectedType == 'IN' || _selectedType == 'TRANSFER') ...[
                       DropdownButtonFormField<String>(
                         isExpanded: true, // ADDED to fix overflow
-                        value: _selectedToLocationId,
+                        initialValue: _selectedToLocationId,
                         decoration: InputDecoration(
                           labelText: _selectedType == 'IN' ? 'Destination Location' : 'Destination Location',
                         ),

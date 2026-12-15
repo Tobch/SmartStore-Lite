@@ -4,6 +4,7 @@ import '../../viewmodels/product_viewmodel.dart';
 import '../../data/models/product_model.dart';
 import '../../core/utils/barcode_validator.dart';
 import '../../core/network/interceptors/error_interceptor.dart';
+import '../widgets/barcode_scanner_dialog.dart';
 
 class ProductEditScreen extends StatefulWidget {
   final ProductModel? product;
@@ -157,10 +158,28 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
                             padding: EdgeInsets.all(12.0),
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : IconButton(
-                            icon: const Icon(Icons.search),
-                            onPressed: _lookupBarcode,
-                            tooltip: 'Lookup in Open Food Facts',
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.qr_code_scanner_rounded),
+                                onPressed: () async {
+                                  final scannedCode = await BarcodeScannerDialog.scan(context);
+                                  if (scannedCode != null && scannedCode.isNotEmpty) {
+                                    setState(() {
+                                      _barcodeController.text = scannedCode;
+                                    });
+                                    _lookupBarcode();
+                                  }
+                                },
+                                tooltip: 'Scan with Camera',
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.search),
+                                onPressed: _lookupBarcode,
+                                tooltip: 'Lookup in Open Food Facts',
+                              ),
+                            ],
                           ),
                   ),
                   keyboardType: TextInputType.number,

@@ -87,14 +87,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ? null
                       : () async {
                           if (_formKey.currentState!.validate()) {
-                            bool success = await context.read<AuthViewModel>().register(
+                            final authVM = context.read<AuthViewModel>();
+                            final nav = Navigator.of(context);
+                            bool success = await authVM.register(
                                   _nameController.text.trim(),
                                   _emailController.text.trim(),
                                   _passwordController.text.trim(),
                                   _selectedRole,
                                 );
                             if (success && mounted) {
-                              Navigator.pop(context);
+                              nav.pop();
                             }
                           }
                         },

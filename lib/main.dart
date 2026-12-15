@@ -7,6 +7,7 @@ import 'firebase_options.dart';
 import 'core/constants/app_theme.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/tts_stt_service.dart';
+import 'core/services/sync_service.dart';
 
 // ViewModels
 import 'viewmodels/auth_viewmodel.dart';
@@ -42,8 +43,9 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
-        // Inject TTS/STT Service so screens can use it
+        // Inject Core Services
         Provider(create: (_) => TtsSttService()), 
+        Provider(create: (_) => SyncService()),
         ChangeNotifierProvider(create: (_) => AuthViewModel()),
         ChangeNotifierProvider(create: (_) => DashboardViewModel()),
         ChangeNotifierProvider(create: (_) => ProductViewModel()),

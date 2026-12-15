@@ -12,8 +12,7 @@ class AppTheme {
         primaryContainer: Color(0xFFE3F2FD),
         onPrimaryContainer: Color(0xFF0D47A1),
         secondary: AppColors.secondaryLight,
-        surface: Colors.white,
-        background: Color(0xFFF8F9FA), // Professional light gray background
+        surface: Colors.white, // Professional light gray background
         error: AppColors.errorLight,
       ),
       scaffoldBackgroundColor: const Color(0xFFF8F9FA),
@@ -66,8 +65,7 @@ class AppTheme {
         primaryContainer: Color(0xFF1565C0),
         onPrimaryContainer: Color(0xFFE3F2FD),
         secondary: AppColors.secondaryDark,
-        surface: Color(0xFF1E1E2C), // Deep modern dark mode
-        background: Color(0xFF12121D),
+        surface: Color(0xFF1E1E2C),
         error: AppColors.errorDark,
       ),
       scaffoldBackgroundColor: const Color(0xFF12121D),

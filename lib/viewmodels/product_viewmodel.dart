@@ -8,8 +8,12 @@ import '../core/database/db_helper.dart';
 import '../core/services/sync_service.dart';
 
 class ProductViewModel extends ChangeNotifier {
-  final ProductRepository _repository = ProductRepository();
-  final SyncService _syncService = SyncService();
+  final ProductRepository _repository;
+  final SyncService _syncService;
+
+  ProductViewModel({ProductRepository? repository, SyncService? syncService})
+      : _repository = repository ?? ProductRepository(),
+        _syncService = syncService ?? SyncService();
   
   List<ProductModel> _products = [];
   List<ProductModel> _filteredProducts = [];

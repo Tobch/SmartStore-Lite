@@ -65,12 +65,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         ? null
                         : () async {
                             if (_formKey.currentState!.validate()) {
-                              bool success = await context.read<AuthViewModel>().login(
+                              final authVM = context.read<AuthViewModel>();
+                              final nav = Navigator.of(context);
+                              bool success = await authVM.login(
                                 _emailController.text.trim(),
                                 _passwordController.text.trim(),
                               );
                               if (success && mounted) {
-                                Navigator.pushReplacementNamed(context, '/dashboard');
+                                nav.pushReplacementNamed('/dashboard');
                               }
                             }
                           },
