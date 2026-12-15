@@ -5,7 +5,7 @@ import '../data/models/user_model.dart';
 
 class AuthViewModel extends ChangeNotifier {
   final AuthService _authService = AuthService();
-  final FirebaseAuth _auth = FirebaseAuth.instance; // ADDED: Direct auth instance
+  final FirebaseAuth _auth = FirebaseAuth.instance;
   
   UserModel? _currentUser;
   bool _isLoading = false;
@@ -15,29 +15,56 @@ class AuthViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
-  // ADDED: Checks local cache for an existing session (Works Offline)
+  /// Returns true only when the authenticated user's role is Manager.
+  bool get isManager =>
+      _currentUser?.role.trim().toLowerCase() == 'manager';
+
+  /// Checks cached Firebase session and restores the user's real role
+  /// from local SQLite first (offline-safe), refreshing from Firestore if online.
   Future<void> checkAuthStatus() async {
     final user = _auth.currentUser;
-    if (user != null) {
-      // Reconstruct minimal user from cached session to bypass login
-      _currentUser = UserModel(
-        id: user.uid,
-        name: user.displayName ?? 'Active User',
-        email: user.email ?? 'user@smartstore.com',
-        role: 'manager', // Default to manager to retain access offline
-      );
-    } else {
+    if (user == null) {
       _currentUser = null;
+      notifyListeners();
+      return;
     }
+
+    // 1. Load cached profile & role from local SQLite (works offline)
+    UserModel? localUser = await _authService.getLocalUser(user.uid);
+    if (localUser != null) {
+      _currentUser = localUser;
+    }
+
+    // 2. Try refreshing from Firestore with a short timeout in case role changed
+    try {
+      final remoteUser = await _authService
+          .getUserData(user.uid)
+          .timeout(const Duration(seconds: 4));
+      if (remoteUser != null) {
+        _currentUser = remoteUser;
+      }
+    } catch (_) {
+      // Offline or timeout: keep localUser if present
+    }
+
+    // 3. Fallback to Staff (least privilege) only if neither local nor remote existed
+    _currentUser ??= UserModel(
+      id: user.uid,
+      name: user.displayName ?? 'Active User',
+      email: user.email ?? 'user@smartstore.com',
+      role: 'Staff',
+    );
+
     notifyListeners();
   }
 
   Future<bool> login(String email, String password) async {
+    _errorMessage = null;
     _setLoading(true);
     try {
       _currentUser = await _authService.login(email, password);
       _setLoading(false);
-      return true;
+      return _currentUser != null;
     } on FirebaseAuthException catch (e) {
       _errorMessage = e.message;
       _setLoading(false);
@@ -46,6 +73,7 @@ class AuthViewModel extends ChangeNotifier {
   }
 
   Future<bool> register(String name, String email, String password, String role) async {
+    _errorMessage = null;
     _setLoading(true);
     try {
       _currentUser = await _authService.register(name, email, password, role);
