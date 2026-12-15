@@ -122,7 +122,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     DropdownButtonFormField<String>(
-                      value: _selectedType,
+                      initialValue: _selectedType,
                       decoration: const InputDecoration(labelText: 'Movement Type'),
                       items: _movementTypes.map((type) => DropdownMenuItem(
                         value: type,
@@ -139,7 +139,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
 
                     if (_selectedType == 'ADJUSTMENT') ...[
                       DropdownButtonFormField<String>(
-                        value: _adjustmentDirection,
+                        initialValue: _adjustmentDirection,
                         decoration: const InputDecoration(labelText: 'Adjustment Action'),
                         items: const [
                           DropdownMenuItem(value: 'INCREASE', child: Text('Add Stock (+)')),
@@ -157,7 +157,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
 
                     DropdownButtonFormField<String>(
                       isExpanded: true, // ADDED to fix overflow
-                      value: _selectedProductId,
+                      initialValue: _selectedProductId,
                       decoration: const InputDecoration(labelText: 'Product'),
                       items: vm.products.map((p) => DropdownMenuItem(
                         value: p.id,
@@ -192,7 +192,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                     if (_selectedType != 'IN') ...[
                       DropdownButtonFormField<String>(
                         isExpanded: true, // ADDED to fix overflow
-                        value: _selectedFromLocationId,
+                        initialValue: _selectedFromLocationId,
                         decoration: InputDecoration(
                           labelText: _selectedType == 'ADJUSTMENT' ? 'Location' : 'Source Location',
                         ),
@@ -228,7 +228,7 @@ class _AddMovementScreenState extends State<AddMovementScreen> {
                     if (_selectedType == 'IN' || _selectedType == 'TRANSFER') ...[
                       DropdownButtonFormField<String>(
                         isExpanded: true, // ADDED to fix overflow
-                        value: _selectedToLocationId,
+                        initialValue: _selectedToLocationId,
                         decoration: InputDecoration(
                           labelText: _selectedType == 'IN' ? 'Destination Location' : 'Destination Location',
                         ),

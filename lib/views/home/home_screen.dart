@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/dashboard_viewmodel.dart';
 import '../../viewmodels/product_viewmodel.dart';
 import '../../viewmodels/stock_movement_viewmodel.dart';
@@ -38,9 +39,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Overriding to true so the Reports tab is always visible for testing.
-    // Change back to: authVM.currentUser?.role.toLowerCase() == 'manager' for production.
-    final bool isManager = true;
+    final authVM = context.watch<AuthViewModel>();
+    final bool isManager = authVM.isManager;
 
     final List<Widget> screens = [
       const DashboardScreen(),

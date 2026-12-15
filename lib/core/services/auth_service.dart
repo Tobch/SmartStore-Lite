@@ -21,6 +21,23 @@ class AuthService {
     } catch (_) {}
   }
 
+  /// Reads the cached user profile (including their role) from encrypted SQLite.
+  Future<UserModel?> getLocalUser(String uid) async {
+    try {
+      final db = await DBHelper.instance.database;
+      final rows = await db.query(
+        'users',
+        where: 'id = ?',
+        whereArgs: [uid],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        return UserModel.fromMap(rows.first, uid);
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<UserModel?> login(String email, String password) async {
     UserCredential credential = await _auth.signInWithEmailAndPassword(
         email: email, password: password);

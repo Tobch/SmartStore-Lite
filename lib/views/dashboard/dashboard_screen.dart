@@ -63,8 +63,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: const Icon(Icons.logout_rounded),
             tooltip: 'Logout',
             onPressed: () async {
+              final navigator = Navigator.of(context);
               await authVM.logout();
-              if (mounted) Navigator.pushReplacementNamed(context, '/login');
+              if (!mounted) return;
+              navigator.pushReplacementNamed('/login');
             },
           ),
         ],
@@ -150,8 +152,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     bool isPending = vm.pendingSyncCount > 0;
     
     Color bgColor = isPending 
-        ? (isDark ? Colors.orange.shade900.withOpacity(0.2) : Colors.orange.shade50)
-        : (isDark ? Colors.green.shade900.withOpacity(0.2) : Colors.green.shade50);
+        ? (isDark ? Colors.orange.shade900.withValues(alpha: 0.2) : Colors.orange.shade50)
+        : (isDark ? Colors.green.shade900.withValues(alpha: 0.2) : Colors.green.shade50);
         
     Color borderColor = isPending ? Colors.orange.shade300 : Colors.green.shade300;
     Color textColor = isPending 
@@ -162,7 +164,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor.withOpacity(0.5), width: 1.5),
+        border: Border.all(color: borderColor.withValues(alpha: 0.5), width: 1.5),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -188,7 +190,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       isPending
                           ? '${vm.pendingSyncCount} pending operations • Tap to push'
                           : 'System is fully synchronized with Cloud Firestore',
-                      style: TextStyle(fontSize: 13, color: textColor.withOpacity(0.8), height: 1.2),
+                      style: TextStyle(fontSize: 13, color: textColor.withValues(alpha: 0.8), height: 1.2),
                     ),
                   ],
                 ),
@@ -218,7 +220,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: colors.last.withOpacity(0.3),
+            color: colors.last.withValues(alpha: 0.3),
             blurRadius: 12,
             offset: const Offset(0, 6),
           ),
@@ -239,7 +241,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(12)),
                       child: Icon(icon, color: Colors.white, size: 28),
                     ),
                     const Icon(Icons.chevron_right_rounded, color: Colors.white54),

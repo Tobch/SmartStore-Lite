@@ -11,17 +11,17 @@ class ProductResponsiveWrapper extends StatelessWidget {
     final isWideScreen = MediaQuery.of(context).size.width > 800;
 
     if (isWideScreen) {
-      return Scaffold(
+      return const Scaffold(
         body: Row(
           children: [
-            const Expanded(
+            Expanded(
               flex: 2,
               child: ProductsListScreen(isEmbedded: true),
             ),
-            const VerticalDivider(width: 1, thickness: 1),
+            VerticalDivider(width: 1, thickness: 1),
             Expanded(
               flex: 3,
-              child: const ProductDetailScreen(isEmbedded: true),
+              child: ProductDetailScreen(isEmbedded: true),
             ),
           ],
         ),
