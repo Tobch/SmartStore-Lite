@@ -22,7 +22,9 @@ class AuthViewModel extends ChangeNotifier {
   /// Checks cached Firebase session and restores the user's real role
   /// from local SQLite first (offline-safe), refreshing from Firestore if online.
   Future<void> checkAuthStatus() async {
-    final user = _auth.currentUser;
+    // Wait for Firebase to finish restoring its persisted native session.
+    // Reading currentUser immediately at startup can happen before restoration.
+    final user = await _auth.authStateChanges().first;
     if (user == null) {
       _currentUser = null;
       notifyListeners();
